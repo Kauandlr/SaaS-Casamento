@@ -30,6 +30,7 @@ import {
   Storefront,
   Sun,
   TrendUp,
+  Trash,
   UserPlus,
   UsersFour,
   UsersThree,
@@ -98,6 +99,7 @@ type ActionName =
   | 'add_vendor'
   | 'add_guest'
   | 'update_guest'
+  | 'remove_guest'
   | 'set_guest_rsvp'
   | 'add_task'
   | 'toggle_task'
@@ -178,7 +180,7 @@ const navItems = [
     icon: GearSix,
   },
 ];
-const mobileNavItems = navItems.filter((item) => !['vendors', 'palette'].includes(item.id));
+const mobileNavItems = navItems;
 
 function money(value: number) {
   return compactCurrency.format(value / 100);
@@ -207,6 +209,7 @@ export function WeddingApp({
   const dataRef = useRef(data);
   const [view, setView] = useState<View>('overview');
   const [search, setSearch] = useState('');
+  useEffect(() => { setSearch(''); }, [view]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingGuest, setEditingGuest] = useState<Guest | null>(null);
   const [saving, setSaving] = useState(false);
@@ -430,7 +433,7 @@ export function WeddingApp({
     try {
       await performAction(action, payload);
       setDialogOpen(false);
-      if (action === 'update_guest' || action === 'add_guest') setEditingGuest(null);
+      if (action === 'update_guest' || action === 'add_guest' || action === 'remove_guest') setEditingGuest(null);
       onSuccess?.();
       toast.add({
         title: success,
@@ -492,7 +495,7 @@ export function WeddingApp({
               </p>
               <p className="text-sm font-medium">{pageTitle}</p>
             </div>
-            <div className="hidden max-w-sm flex-1 md:block">
+            <div className={view === 'guests' || view === 'overview' || view === 'settings' || view === 'palette' ? 'hidden' : 'hidden max-w-sm flex-1 md:block'}>
               <div className="relative">
                 <MagnifyingGlass
                   className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -503,6 +506,7 @@ export function WeddingApp({
                   onChange={(event) => setSearch(event.target.value)}
                   className="h-9 bg-card pl-8"
                   placeholder="Buscar nesta área"
+                  aria-label="Buscar nesta área"
                 />
               </div>
             </div>
@@ -534,7 +538,10 @@ export function WeddingApp({
             </div>
           </header>
 
-          <div className="mx-auto max-w-[1380px] px-4 py-6 md:px-7 md:py-8">
+          <div className="mx-auto min-w-0 max-w-[1380px] px-4 py-6 md:px-7 md:py-8">
+            {['finance', 'household', 'gifts', 'vendors', 'checklist'].includes(view) && (
+              <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Buscar nesta área" placeholder="Buscar nesta área" className="mb-5 h-11 bg-card md:hidden" />
+            )}
             {view === 'overview' && (
               <Overview
                 data={data}
@@ -578,6 +585,7 @@ export function WeddingApp({
               <Guests
                 data={data}
                 search={search}
+                onSearch={setSearch}
                 onAdd={() => { setEditingGuest(null); setDialogOpen(true); }}
                 onEdit={(guest) => { setEditingGuest(guest); setDialogOpen(true); }}
                 onRsvp={(id, rsvp) =>
@@ -609,13 +617,14 @@ export function WeddingApp({
 
           <nav
             aria-label="Navegação mobile"
-            className="fixed inset-x-0 bottom-0 z-30 grid h-[72px] grid-cols-7 border-t border-border bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+            className="fixed inset-x-0 bottom-0 z-30 flex min-h-[72px] overflow-x-auto border-t border-border bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
           >
             {mobileNavItems.map(({ id, mobile, icon: Icon }) => (
               <button
                 key={id}
+                aria-current={view === id ? 'page' : undefined}
                 onClick={() => setView(id)}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] ${view === id ? 'font-medium text-primary' : 'text-muted-foreground'}`}
+                className={`flex min-w-[72px] flex-1 shrink-0 flex-col items-center justify-center gap-1 py-3 text-[11px] ${view === id ? 'font-medium text-primary' : 'text-muted-foreground'}`}
               >
                 <Icon size={20} weight={view === id ? 'fill' : 'regular'} />
                 {mobile}
@@ -1430,6 +1439,7 @@ function InvitationFooter({ invitation }: { invitation: GuestInvitation }) {
 function Guests({
   data,
   search,
+  onSearch,
   onAdd,
   onEdit,
   onRsvp,
@@ -1438,6 +1448,7 @@ function Guests({
 }: {
   data: WeddingSnapshot;
   search: string;
+  onSearch: (value: string) => void;
   onAdd: () => void;
   onEdit: (guest: Guest) => void;
   onRsvp: (id: string, rsvp: string) => void;
@@ -1447,18 +1458,17 @@ function Guests({
   const [roleFilter, setRoleFilter] = useState<GuestRoleFilter>('all');
   const [rsvpFilter, setRsvpFilter] = useState<'all' | Exclude<InvitationRsvpStatus, 'parcial'>>('all');
   const [openGroups, setOpenGroups] = useState<string[]>([]);
-  const normalizedSearch = search.toLocaleLowerCase('pt-BR');
+  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+  const normalizedSearch = normalize(search);
   const allItems = data.guestInvitations.map((invitation) => {
     const members = data.guests.filter((guest) => invitation.guestIds.includes(guest.id));
     return { invitation, members, status: invitationRsvpStatus(members.map((member) => member.rsvp), invitation.companions.length) };
   });
   const items: GuestListItem[] = allItems.map(({ invitation, members, status }) => {
-    const groupMatchesSearch = `${invitation.name} ${invitation.responsiblePhone} ${members[0]?.groupName ?? ''}`
-      .toLocaleLowerCase('pt-BR')
-      .includes(normalizedSearch);
+    const groupMatchesSearch = normalize(`${invitation.name} ${invitation.responsiblePhone} ${members[0]?.groupName ?? ''}`).includes(normalizedSearch);
     const visibleMembers = members.filter((member) => {
       const matchesRole = roleFilter === 'all' || member.role === roleFilter;
-      const matchesSearch = groupMatchesSearch || member.fullName.toLocaleLowerCase('pt-BR').includes(normalizedSearch);
+      const matchesSearch = groupMatchesSearch || normalize(member.fullName).includes(normalizedSearch);
       return matchesRole && matchesSearch;
     });
     return { invitation, members, visibleMembers, status };
@@ -1512,9 +1522,16 @@ function Guests({
       <div className="mb-4 grid grid-cols-2 divide-x divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-4 lg:divide-y-0">
         {[['Confirmados', confirmed], ['Não irão', declined], ['Adultos confirmados', ages.adults], ['Crianças confirmadas', ages.children]].map(([label, value]) => <div key={String(label)} className="p-4"><p className="font-mono text-2xl font-semibold">{value}</p><p className="mt-1 text-xs text-muted-foreground">{label}</p></div>)}
       </div>
-      <label className="mb-4 grid max-w-xs gap-2 text-sm font-medium">Situação do convite
-        <NativeSelect value={rsvpFilter} onValueChange={(value) => setRsvpFilter((value ?? 'all') as typeof rsvpFilter)}><NativeSelectOption value="all">Todas</NativeSelectOption><NativeSelectOption value="pendente">Pendente</NativeSelectOption><NativeSelectOption value="confirmado">Confirmado</NativeSelectOption><NativeSelectOption value="recusado">Não irá</NativeSelectOption></NativeSelect>
-      </label>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <label className="grid flex-1 gap-2 text-sm font-medium">Pesquisar convidados
+          <div className="relative"><MagnifyingGlass aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} /><Input type="search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Nome, família ou telefone" aria-label="Pesquisar convidados" className="h-11 bg-card pl-10" /></div>
+        </label>
+        <label className="grid gap-2 text-sm font-medium sm:w-52">Situação do convite
+          <NativeSelect className="w-full" value={rsvpFilter} onValueChange={(value) => setRsvpFilter((value ?? 'all') as typeof rsvpFilter)}><NativeSelectOption value="all">Todas</NativeSelectOption><NativeSelectOption value="pendente">Pendente</NativeSelectOption><NativeSelectOption value="confirmado">Confirmado</NativeSelectOption><NativeSelectOption value="recusado">Não irá</NativeSelectOption></NativeSelect>
+        </label>
+        {(search || roleFilter !== 'all' || rsvpFilter !== 'all') && <Button variant="ghost" onClick={() => { onSearch(''); setRoleFilter('all'); setRsvpFilter('all'); }}>Limpar filtros</Button>}
+      </div>
+      <p role="status" className="mb-3 text-sm text-muted-foreground">{items.reduce((total, item) => total + item.visibleMembers.length, 0)} convidados na lista</p>
       <section aria-label="Lista de convidados">
         {items.length ? (
           <Accordion multiple value={openGroups} onValueChange={setOpenGroups} className="gap-3">
@@ -1562,7 +1579,7 @@ function Guests({
             })}
           </Accordion>
         ) : (
-          <div className="rounded-2xl border border-border bg-card p-5"><EmptyState icon={UserPlus} title="Nenhum convidado encontrado" description="Adicione pessoas à lista do casal e, quando fizer sentido, informe a família." action="Adicionar convidado" onAction={onAdd} /></div>
+          <div className="rounded-2xl border border-border bg-card p-5"><EmptyState icon={UserPlus} title="Nenhum convidado encontrado" description={data.guests.length ? 'Tente outro nome ou limpe os filtros para ver toda a lista.' : 'Adicione pessoas à lista do casal e, quando fizer sentido, informe a família.'} action="Adicionar convidado" onAction={onAdd} /></div>
         )}
       </section>
     </>
@@ -1839,6 +1856,7 @@ function AddDialog({
   onSubmit: (action: ActionName, payload: unknown, success: string) => void;
 }) {
   const [groupType, setGroupType] = useState(editingGuest?.groupType ?? 'individual');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const kind = view === 'overview' || view === 'household' || view === 'gifts' || view === 'palette' || view === 'settings' ? 'checklist' : view;
   const titles = {
     finance: ['Novo pagamento', 'Registre um vencimento real.'],
@@ -2212,9 +2230,17 @@ function AddDialog({
             </>
           )}
           <DialogFooter className="mt-2">
+            {editingGuest && kind === 'guests' && (
+              <div className="mr-auto grid gap-2">
+                {confirmDelete && <p className="max-w-64 text-sm" role="alert">Excluir {editingGuest.fullName}? Esta ação não pode ser desfeita. Os demais convidados da família serão mantidos.</p>}
+                <Button type="button" variant="destructive" disabled={saving} onClick={() => confirmDelete ? onSubmit('remove_guest', { id: editingGuest.id }, 'Convidado excluído') : setConfirmDelete(true)}><Trash />{confirmDelete ? 'Confirmar exclusão' : 'Excluir convidado'}</Button>
+                {confirmDelete && <Button type="button" variant="ghost" disabled={saving} onClick={() => setConfirmDelete(false)}>Manter convidado</Button>}
+              </div>
+            )}
             <Button
               type="button"
               variant="outline"
+              disabled={saving}
               onClick={() => onOpenChange(false)}
             >
               Cancelar
@@ -2244,12 +2270,12 @@ function PageHeading({
 }) {
   return (
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 place-items-center rounded-2xl bg-secondary text-primary">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
           <Icon size={20} />
         </span>
-        <div>
-          <h1 className="text-3xl font-semibold tracking-[-0.035em]">
+        <div className="min-w-0">
+          <h1 className="text-balance text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">
             {title}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>

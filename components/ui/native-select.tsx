@@ -115,7 +115,7 @@ function NativeSelect({
         data-disabled={disabled || undefined}
         data-size={size}
       >
-        <SelectTrigger id={id} size={size} {...props}>
+        <SelectTrigger id={id} size={size} className="w-full" {...props}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="start" alignItemWithTrigger={false}>

@@ -252,6 +252,18 @@ export async function executeWeddingAction(
         ]);
         break;
       }
+      case 'remove_guest': {
+        const payload = idSchema.parse(body.payload);
+        const result = await db().prepare('DELETE FROM guests WHERE id = ? AND wedding_id = ?')
+          .bind(payload.id, weddingId).run();
+        if (!result.meta.changes)
+          return NextResponse.json({ error: 'Convidado não encontrado.' }, { status: 404 });
+        await db().prepare(`INSERT INTO activity_log (
+          id, wedding_id, user_id, action, entity_type, entity_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+          .bind(id(), weddingId, user.userId, 'Convidado excluído', 'guest', payload.id, createdAt).run();
+        break;
+      }
       case 'update_guest': {
         const payload = updateGuestSchema.parse(body.payload);
         const result = await db()
