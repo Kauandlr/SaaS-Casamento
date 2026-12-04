@@ -72,6 +72,7 @@ void test('guest tool exposes the required choices instead of an open payload', 
     required: string[];
   };
   assert.ok(payload.required.includes('fullName'));
+  assert.ok(payload.required.includes('responsiblePhone'));
   assert.ok(payload.required.includes('ageGroup'));
   assert.equal(payload.properties.side, undefined);
   assert.deepEqual(payload.properties.ageGroup.enum, ['adulto', 'adolescente', 'criança', 'bebê']);
@@ -103,6 +104,7 @@ void test('rejects an incomplete guest proposal and explains what must be confir
     assert.ok(error instanceof z.ZodError);
     const message = explainActionValidationError(error);
     assert.match(message, /faixa etária/);
+    assert.match(message, /telefone com DDD/);
   }
 });
 
@@ -114,6 +116,7 @@ void test('fills only safe defaults after essential guest data is provided', () 
       summary: 'Cadastrar Vinicius Luiz da Silva como adulto.',
       payload: {
         fullName: 'Vinicius Luiz da Silva',
+        responsiblePhone: '(11) 99999-9999',
         ageGroup: 'adulto',
       },
     }),
@@ -121,6 +124,7 @@ void test('fills only safe defaults after essential guest data is provided', () 
 
   assert.deepEqual(proposal?.payload, {
     fullName: 'Vinicius Luiz da Silva',
+    responsiblePhone: '(11) 99999-9999',
     groupName: '',
     groupType: 'individual',
     role: 'convidado',
@@ -133,6 +137,7 @@ void test('fills only safe defaults after essential guest data is provided', () 
 void test('guest relationships require a shared group name and can be edited', () => {
   const guest = {
     fullName: 'Ana Ribeiro',
+    responsiblePhone: '(11) 99999-9999',
     ageGroup: 'criança',
     groupType: 'família',
     groupName: 'Família Ribeiro',
@@ -141,4 +146,16 @@ void test('guest relationships require a shared group name and can be edited', (
   assert.equal(guestSchema.safeParse(guest).success, true);
   assert.equal(guestSchema.safeParse({ ...guest, groupName: '' }).success, false);
   assert.equal(updateGuestSchema.safeParse({ ...guest, id: crypto.randomUUID(), role: 'madrinha' }).success, true);
+});
+
+void test('requires a valid contact phone when adding or editing individual and family guests', () => {
+  for (const groupType of ['individual', 'família', 'casal', 'outro']) {
+    const guest = { fullName: 'Ana Ribeiro', ageGroup: 'adulto', groupType, groupName: 'Ribeiro' };
+    for (const responsiblePhone of [undefined, '', '   ', '(10) 99999-9999', '123']) {
+      assert.equal(guestSchema.safeParse({ ...guest, responsiblePhone }).success, false);
+      assert.equal(updateGuestSchema.safeParse({ ...guest, id: crypto.randomUUID(), responsiblePhone }).success, false);
+    }
+    assert.equal(guestSchema.safeParse({ ...guest, responsiblePhone: '(11) 99999-9999' }).success, true);
+    assert.equal(updateGuestSchema.safeParse({ ...guest, id: crypto.randomUUID(), responsiblePhone: '+55 11 99999-9999' }).success, true);
+  }
 });

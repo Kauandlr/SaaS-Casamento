@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowSquareOut, CheckCircle, Copy, WhatsappLogo } from '@phosphor-icons/react';
+import { CheckCircle, Copy, WhatsappLogo } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -127,9 +127,9 @@ export function WhatsAppShareDialog({ open, onOpenChange, data, invitation, onSn
     }
   }
 
-  async function openWhatsApp(withoutRecipient = false) {
+  async function openWhatsApp() {
     if (!message.trim()) { setError('Escreva uma mensagem antes de continuar.'); return; }
-    if (invitation && !withoutRecipient) {
+    if (invitation) {
       const normalized = normalizeWhatsAppPhone(phone);
       if (!normalized.ok) { setError(normalized.error); return; }
     }
@@ -141,7 +141,7 @@ export function WhatsAppShareDialog({ open, onOpenChange, data, invitation, onSn
       await saveInvitation();
       const response = await fetch('/api/whatsapp/share', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ invitationId: invitation?.id ?? null, message, kind: invitation ? kind : 'site geral', withoutRecipient }),
+        body: JSON.stringify({ invitationId: invitation?.id ?? null, message, kind: invitation ? kind : 'site geral' }),
       });
       const body = await response.json() as { url?: string; openedAt?: string; error?: string };
       if (!response.ok || !body.url || !body.openedAt) throw new Error(body.error ?? 'Não foi possível abrir o WhatsApp.');
@@ -158,7 +158,7 @@ export function WhatsAppShareDialog({ open, onOpenChange, data, invitation, onSn
     }
   }
 
-  const hasPhone = phone.trim().length > 0;
+  const normalizedPhone = normalizeWhatsAppPhone(phone);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="bottom-0 left-0 top-auto max-h-[92dvh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-b-none sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-w-[620px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl">
@@ -176,12 +176,31 @@ export function WhatsAppShareDialog({ open, onOpenChange, data, invitation, onSn
         )}
 
         {invitation && (
+          <label className="grid gap-2 text-sm font-medium">WhatsApp do responsável (obrigatório)
+            <Input
+              type="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="(11) 99999-9999"
+              maxLength={30}
+              required
+              aria-invalid={!normalizedPhone.ok}
+              aria-describedby="whatsapp-phone-help"
+            />
+            <span id="whatsapp-phone-help" className={`font-normal ${normalizedPhone.ok ? 'text-muted-foreground' : 'text-destructive'}`}>
+              {normalizedPhone.ok ? 'O convite será direcionado para este número.' : phone.trim() ? normalizedPhone.error : 'Informe o telefone com DDD para enviar o convite.'}
+            </span>
+          </label>
+        )}
+
+        {invitation && (
           <details className="rounded-xl border border-border p-4">
             <summary className="cursor-pointer text-sm font-medium">Dados e composição do convite</summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="grid gap-2 text-sm font-medium">Nome do convite<Input value={name} onChange={(event) => setName(event.target.value)} /></label>
               <label className="grid gap-2 text-sm font-medium">Responsável<Input value={responsibleName} onChange={(event) => setResponsibleName(event.target.value)} /></label>
-              <label className="grid gap-2 text-sm font-medium">WhatsApp do responsável<Input value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" placeholder="(11) 99999-9999" /></label>
               <label className="grid gap-2 text-sm font-medium">Limite de acompanhantes<Input type="number" min={0} max={20} value={additionalGuestLimit} onChange={(event) => setAdditionalGuestLimit(Number(event.target.value))} /></label>
               {invitation.type === 'familia' && <label className="grid gap-2 text-sm font-medium">Nome da família<Input value={familyName} onChange={(event) => setFamilyName(event.target.value)} placeholder="Silva" /></label>}
               <label className="grid gap-2 text-sm font-medium sm:col-span-2">Tratamento personalizado<Input value={customSalutation} onChange={(event) => setCustomSalutation(event.target.value)} placeholder="Ex.: Padrinhos João e Maria" /></label>
@@ -199,7 +218,6 @@ export function WhatsAppShareDialog({ open, onOpenChange, data, invitation, onSn
             <NativeSelectOption value="lembrete">Lembrete</NativeSelectOption>
           </NativeSelect>
         </label>}
-        {invitation && !hasPhone && <div className="rounded-xl bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">O número de WhatsApp não foi informado. Você ainda pode copiar a mensagem ou compartilhar sem destinatário.</div>}
         {(!data.wedding.rsvpDeadline || data.wedding.rsvpDeadline < todayInSaoPaulo()) && (
           <label className="grid gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
             Defina o prazo para receber respostas
@@ -210,11 +228,7 @@ export function WhatsAppShareDialog({ open, onOpenChange, data, invitation, onSn
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter className="sticky bottom-0">
           <Button type="button" variant="outline" onClick={copyMessage}>{copied ? <CheckCircle /> : <Copy />}{copied ? 'Copiada' : 'Copiar mensagem'}</Button>
-          {invitation && !hasPhone ? (
-            <Button type="button" onClick={() => openWhatsApp(true)} disabled={pending}><ArrowSquareOut />{pending ? 'Preparando…' : 'Compartilhar sem destinatário'}</Button>
-          ) : (
-            <Button type="button" onClick={() => openWhatsApp(false)} disabled={pending}><WhatsappLogo weight="fill" />{pending ? 'Preparando…' : 'Abrir WhatsApp'}</Button>
-          )}
+          <Button type="button" onClick={openWhatsApp} disabled={pending || Boolean(invitation && !normalizedPhone.ok)}><WhatsappLogo weight="fill" />{pending ? 'Preparando…' : 'Abrir WhatsApp'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

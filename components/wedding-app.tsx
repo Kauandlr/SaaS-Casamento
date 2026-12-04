@@ -80,6 +80,7 @@ import type { Guest, GuestInvitation, WeddingSnapshot } from '@/lib/wedding-type
 import { LunaPanel } from '@/components/luna-panel';
 import { PaletteView } from '@/components/palette-view';
 import { WhatsAppShareDialog } from '@/components/whatsapp-share-dialog';
+import { normalizeWhatsAppPhone } from '@/lib/whatsapp';
 import { confirmedAgeTotals, invitationRsvpStatus, rsvpResponseCounts, type InvitationRsvpStatus } from '@/lib/rsvp-rules';
 
 type View =
@@ -1654,28 +1655,6 @@ function Settings({ data, saving, onShare, onSave }: {
   );
 }
 
-type HistoryItem = { id: string; guestId: string | null; subjectName: string | null; previousResponse: string | null; newResponse: string | null; source: string; note: string; createdAt: string; actorName: string | null };
-
-function InvitationHistory({ invitationId, guestId }: { invitationId: string; guestId: string }) {
-  const [history, setHistory] = useState<HistoryItem[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  async function load() {
-    if (history || loading) return;
-    setLoading(true);
-    setFailed(false);
-    try {
-      const response = await fetch(`/api/guest-invitations/${invitationId}/history`);
-      const body = await response.json() as { history?: HistoryItem[] };
-      if (!response.ok) throw new Error('HISTORY_REQUEST_FAILED');
-      setHistory((body.history ?? []).filter((item) => item.guestId === guestId));
-    } catch {
-      setFailed(true);
-    } finally { setLoading(false); }
-  }
-  return <details className="rounded-xl border border-border px-3 py-2.5" onToggle={(event) => { if (event.currentTarget.open) void load(); }}><summary className="cursor-pointer text-sm font-medium">Histórico de alterações</summary><div className="mt-3 space-y-2">{loading && <p className="text-xs text-muted-foreground">Carregando histórico…</p>}{failed && <p role="alert" className="text-xs text-destructive">Não foi possível carregar o histórico.</p>}{history?.length === 0 && <p className="text-xs text-muted-foreground">Nenhuma alteração registrada para este convidado.</p>}{history?.map((item) => <div key={item.id} className="rounded-lg bg-muted/50 px-3 py-2.5 text-xs"><p className="font-medium">{item.previousResponse} → {item.newResponse}</p><p className="mt-1 text-muted-foreground">{item.source === 'admin' ? `Administração${item.actorName ? ` · ${item.actorName}` : ''}` : 'Convidado'} · {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.createdAt))}</p>{item.note && <p className="mt-1 text-muted-foreground">Observação: {item.note}</p>}</div>)}</div></details>;
-}
-
 function Checklist({
   data,
   search,
@@ -1872,6 +1851,15 @@ function AddDialog({
   const submitForm = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    if (kind === 'guests') {
+      const phoneInput = event.currentTarget.elements.namedItem('responsiblePhone') as HTMLInputElement;
+      const normalized = normalizeWhatsAppPhone(phoneInput.value);
+      if (!normalized.ok) {
+        phoneInput.setCustomValidity(normalized.error);
+        phoneInput.reportValidity();
+        return;
+      }
+    }
     if (kind === 'finance')
       onSubmit(
         'add_payment',
@@ -1909,10 +1897,11 @@ function AddDialog({
           fullName: form.get('fullName'),
           groupName: form.get('groupName'),
           groupType: form.get('groupType'),
+          responsiblePhone: form.get('responsiblePhone'),
           role: form.get('role'),
           ageGroup: form.get('ageGroup'),
           rsvp: form.get('rsvp'),
-          linkUrl: form.get('linkUrl'),
+          linkUrl: editingGuest?.linkUrl ?? '',
         },
         editingGuest ? 'Convidado atualizado' : 'Convidado adicionado',
       );
@@ -2159,12 +2148,23 @@ function AddDialog({
                 </NativeSelect>
               </label>
               <label className={label}>
-                Convite, perfil ou outro link
-                <Input name="linkUrl" type="url" defaultValue={editingGuest?.linkUrl} placeholder="https://" className={baseInput} />
+                {groupType === 'individual' ? 'Telefone do convidado (obrigatório)' : 'Telefone do responsável pelo convite (obrigatório)'}
+                <Input
+                  name="responsiblePhone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  maxLength={30}
+                  defaultValue={data.guestInvitations.find((invitation) => invitation.id === editingGuest?.invitationGroupId)?.responsiblePhone ?? ''}
+                  onChange={(event) => event.currentTarget.setCustomValidity('')}
+                  placeholder="(11) 99999-9999"
+                  className={baseInput}
+                />
+                <span className="text-xs font-normal text-muted-foreground">
+                  {groupType === 'individual' ? 'Informe o número com DDD para receber o convite pelo WhatsApp.' : 'Este número será usado para o convite de todas as pessoas desta família ou grupo.'}
+                </span>
               </label>
-              {editingGuest?.invitationGroupId && (
-                <InvitationHistory invitationId={editingGuest.invitationGroupId} guestId={editingGuest.id} />
-              )}
             </>
           )}
           {kind === 'checklist' && (

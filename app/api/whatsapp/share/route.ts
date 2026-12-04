@@ -9,7 +9,6 @@ const shareSchema = z.object({
   invitationId: z.uuid().nullable(),
   message: z.string().trim().min(1).max(4000),
   kind: z.enum(['convite inicial', 'lembrete', 'site geral']),
-  withoutRecipient: z.boolean().default(false),
 });
 
 export async function POST(request: Request) {
@@ -25,11 +24,9 @@ export async function POST(request: Request) {
         const invitation = await db().prepare(`SELECT responsible_phone FROM guest_invitation_groups
           WHERE id = ? AND wedding_id = ?`).bind(payload.invitationId, weddingId).first<Record<string, unknown>>();
         if (!invitation) return NextResponse.json({ error: 'Convite não encontrado.' }, { status: 404 });
-        if (!payload.withoutRecipient) {
-          const normalized = normalizeWhatsAppPhone(String(invitation.responsible_phone ?? ''));
-          if (!normalized.ok) return NextResponse.json({ error: normalized.error }, { status: 422 });
-          phone = normalized.value;
-        }
+        const normalized = normalizeWhatsAppPhone(String(invitation.responsible_phone ?? ''));
+        if (!normalized.ok) return NextResponse.json({ error: normalized.error }, { status: 422 });
+        phone = normalized.value;
       }
 
       const createdAt = now();

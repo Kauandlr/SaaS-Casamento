@@ -1,6 +1,7 @@
 import { getDb } from '@/db';
 import { dateOnly } from './date-value';
 import type { GuestInvitation, InvitationKind } from './wedding-types';
+import { normalizeWhatsAppPhone } from './whatsapp';
 
 type Row = Record<string, unknown>;
 type GuestRow = Row & {
@@ -95,6 +96,16 @@ export async function ensureGuestInvitationGroups(weddingId: string) {
   }
 
   return publicSlug;
+}
+
+export async function saveGuestInvitationPhone(weddingId: string, guestId: string, phone: string) {
+  const normalized = normalizeWhatsAppPhone(phone);
+  if (!normalized.ok) throw new Error(normalized.error);
+  await ensureGuestInvitationGroups(weddingId);
+  await db().prepare(`UPDATE guest_invitation_groups SET responsible_phone = ?, updated_at = ?
+    WHERE wedding_id = ? AND id = (
+      SELECT invitation_group_id FROM guests WHERE id = ? AND wedding_id = ?
+    )`).bind(normalized.value, now(), weddingId, guestId, weddingId).run();
 }
 
 export async function getGuestInvitations(weddingId: string): Promise<GuestInvitation[]> {

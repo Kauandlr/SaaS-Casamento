@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { householdItemInputSchema } from './household-item-input';
+import { normalizeWhatsAppPhone } from './whatsapp';
 
 export const linkUrlSchema = z
   .string()
@@ -35,6 +36,10 @@ export const vendorSchema = z.object({
 
 export const guestSchema = z.object({
   fullName: z.string().trim().min(2).max(120).describe('Nome completo do convidado.'),
+  responsiblePhone: z.string().trim().max(30).superRefine((phone, context) => {
+    const normalized = normalizeWhatsAppPhone(phone);
+    if (!normalized.ok) context.addIssue({ code: 'custom', message: normalized.error });
+  }).describe('Telefone obrigatório com DDD. Para família, casal ou grupo, informe o telefone do responsável pelo convite.'),
   groupName: z.string().trim().max(100).default('').describe('Família ou grupo; use string vazia quando ausente.'),
   groupType: z.enum(['individual', 'casal', 'família', 'outro']).default('individual'),
   role: z.enum(['convidado', 'padrinho', 'madrinha']).default('convidado'),
@@ -196,6 +201,7 @@ export function parseWeddingActionPayload(action: WeddingActionName, payload: un
 
 const fieldLabels: Record<string, string> = {
   fullName: 'nome completo',
+  responsiblePhone: 'telefone com DDD do convidado ou responsável pela família',
   groupName: 'nome do casal, família ou grupo',
   ageGroup: 'faixa etária (adulto, adolescente, criança ou bebê)',
   rsvp: 'confirmação de presença (ainda não convidado, aguardando, confirmado, não irá ou talvez)',

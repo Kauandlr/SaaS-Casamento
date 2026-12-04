@@ -21,7 +21,7 @@ const actionDescriptions: Record<WeddingActionName, string> = {
   add_payment: 'Cadastrar pagamento. Exige título, valor, vencimento e responsável pelo pagamento.',
   mark_payment_paid: 'Marcar um pagamento existente como pago. Exige o ID exato do contexto.',
   add_vendor: 'Cadastrar fornecedor. Exige nome e categoria; contato e orçamento podem usar defaults.',
-  add_guest: 'Cadastrar uma pessoa na lista de convidados do casal. Exige nome e faixa etária. Família ou grupo são opcionais para organização do convite.',
+  add_guest: 'Cadastrar uma pessoa na lista de convidados do casal. Exige nome, faixa etária e telefone com DDD. Para família, casal ou grupo, use o telefone do responsável pelo convite. Nunca invente o telefone; pergunte quando não for informado.',
   set_guest_rsvp: 'Atualizar a confirmação de presença de um convidado existente. Exige ID exato e novo status de presença.',
   add_task: 'Cadastrar tarefa. Exige título e prazo; pergunte o prazo se estiver ausente.',
   toggle_task: 'Alternar conclusão de uma tarefa existente. Exige o ID exato.',
