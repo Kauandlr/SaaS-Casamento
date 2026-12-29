@@ -5,7 +5,7 @@ import { db, getSnapshot, id, now, requireWeddingId } from '@/lib/wedding-data';
 import { withRequestDb } from '@/db';
 import { householdItemInputSchema } from '@/lib/household-item-input';
 import { readWeddingPalettes } from '@/lib/wedding-palettes';
-import { ensureGuestInvitationGroups } from '@/lib/guest-invitations';
+import { ensureGuestInvitationGroups, saveGuestInvitationPhone } from '@/lib/guest-invitations';
 import {
   explainActionValidationError,
   giftListItemSchema,
@@ -251,6 +251,7 @@ export async function executeWeddingAction(
               createdAt,
             ),
         ]);
+        await saveGuestInvitationPhone(weddingId, entityId, payload.responsiblePhone);
         break;
       }
       case 'remove_guest': {
@@ -285,6 +286,7 @@ export async function executeWeddingAction(
           .run();
         if (!result.meta.changes)
           return NextResponse.json({ error: 'Convidado não encontrado.' }, { status: 404 });
+        await saveGuestInvitationPhone(weddingId, payload.id, payload.responsiblePhone);
         break;
       }
       case 'set_guest_rsvp': {

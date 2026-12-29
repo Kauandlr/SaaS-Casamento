@@ -23,12 +23,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       const payload = invitationSchema.parse(await request.json());
       const { id } = await context.params;
       const weddingId = await requireWeddingId(user.userId);
-      let phone = '';
-      if (payload.responsiblePhone) {
-        const normalized = normalizeWhatsAppPhone(payload.responsiblePhone);
-        if (!normalized.ok) return NextResponse.json({ error: normalized.error }, { status: 422 });
-        phone = normalized.value;
-      }
+      const normalized = normalizeWhatsAppPhone(payload.responsiblePhone);
+      if (!normalized.ok) return NextResponse.json({ error: normalized.error }, { status: 422 });
+      const phone = normalized.value;
       const result = await db().prepare(`UPDATE guest_invitation_groups SET
         name = ?, responsible_name = ?, responsible_phone = ?, family_name = ?,
         custom_salutation = ?, additional_guest_limit = ?, updated_at = ?

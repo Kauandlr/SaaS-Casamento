@@ -3,10 +3,6 @@
 
 import { useMemo, useState } from 'react';
 import {
-  ArrowDown,
-  CalendarDots,
-  Check,
-  CheckCircle,
   DownloadSimple,
   Gift,
   Heart,
@@ -19,7 +15,6 @@ import {
   ShoppingCart,
   SlidersHorizontal,
   Storefront,
-  WarningCircle,
 } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -56,7 +51,6 @@ type HouseholdDialog =
   | 'purchase'
   | 'gift'
   | 'plan'
-  | 'task'
   | 'category'
   | null;
 type Filter =
@@ -66,17 +60,12 @@ type Filter =
   | 'pode esperar'
   | 'comprados';
 
-const currency = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-});
 const compactCurrency = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
   maximumFractionDigits: 0,
 });
 const money = (value: number) => compactCurrency.format(value / 100);
-const fullMoney = (value: number) => currency.format(value / 100);
 const cents = (value: FormDataEntryValue | null) =>
   Math.round(
     Number(
@@ -183,7 +172,6 @@ export function HouseholdView({
   const [filter, setFilter] = useState<Filter>('todos');
   const [category, setCategory] = useState('todas');
   const [status, setStatus] = useState('todos');
-  const [timing, setTiming] = useState('todos');
   const [localSearch, setLocalSearch] = useState(search);
   const [shopMode, setShopMode] = useState(false);
   const [dialog, setDialog] = useState<HouseholdDialog>(null);
@@ -211,7 +199,6 @@ export function HouseholdView({
     if (!haystack.includes(localSearch.toLowerCase())) return false;
     if (category !== 'todas' && item.categoryId !== category) return false;
     if (status !== 'todos' && item.status !== status) return false;
-    if (timing !== 'todos' && item.purchaseTiming !== timing) return false;
     if (
       shopMode &&
       (item.acquiredQuantity >= item.desiredQuantity ||
@@ -274,7 +261,6 @@ export function HouseholdView({
         'Quantidade faltante',
         'Prioridade',
         'Preço desejado',
-        'Preço máximo',
       ],
       ...items.map((item) => [
         item.name,
@@ -282,7 +268,6 @@ export function HouseholdView({
         String(Math.max(0, item.desiredQuantity - item.acquiredQuantity)),
         item.priority,
         (item.estimatedUnitCents / 100).toFixed(2),
-        (item.maxPriceCents / 100).toFixed(2),
       ]),
     ];
     const separator = kind === 'csv' ? ';' : '\t';
@@ -410,68 +395,6 @@ export function HouseholdView({
         </div>
       </section>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1.25fr_.75fr]">
-        <section className="rounded-[28px] border border-border bg-card p-5 sm:p-7">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="text-lg font-semibold tracking-[-0.025em]">
-                Inicial x completo
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                O necessário para começar sem transformar desejos em urgências.
-              </p>
-            </div>
-            <div className="flex gap-6">
-              <Metric label="Essencial" value={money(metrics.essentialValue)} />
-              <Metric label="Lista completa" value={money(metrics.estimated)} />
-            </div>
-          </div>
-          <div className="mt-6 rounded-2xl bg-secondary p-4 text-sm leading-6">
-            <span className="font-medium">
-              Vocês não precisam terminar a casa antes de começar a vida juntos.
-            </span>{' '}
-            Itens marcados como “pode esperar” somam{' '}
-            {money(
-              metrics.active
-                .filter((item) =>
-                  ['pode esperar', 'opcional'].includes(item.priority),
-                )
-                .reduce(
-                  (sum, item) =>
-                    sum +
-                    Math.max(0, item.desiredQuantity - item.acquiredQuantity) *
-                      item.estimatedUnitCents,
-                  0,
-                ),
-            )}{' '}
-            e podem ser adiados sem mexer no essencial.
-          </div>
-        </section>
-        <section className="rounded-[28px] border border-border bg-card p-5 sm:p-7">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm text-muted-foreground">
-                Economia sobre estimativas
-              </p>
-              <p className="mt-2 font-mono text-3xl tracking-[-0.045em]">
-                {money(metrics.saving)}
-              </p>
-            </div>
-            <ArrowDown size={22} className="text-primary" />
-          </div>
-          <div className="mt-6 divide-y divide-border border-t border-border">
-            <FinanceLine
-              label="Destinado ao enxoval"
-              value={data.household.plan.allocatedSavingsCents}
-            />
-            <FinanceLine
-              label="Disponível para casamento"
-              value={weddingSavings}
-            />
-          </div>
-        </section>
-      </div>
-
       <section className="mt-4 rounded-[28px] border border-border bg-card p-4 sm:p-7">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
@@ -479,8 +402,7 @@ export function HouseholdView({
               Itens da casa
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {items.length} itens visíveis com quantidade, prazo e limite de
-              preço.
+              {items.length} {items.length === 1 ? 'item na lista' : 'itens na lista'}.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -525,7 +447,7 @@ export function HouseholdView({
             </button>
           ))}
         </div>
-        <div className="mt-4 grid gap-2 md:grid-cols-[1fr_180px_180px_180px]">
+        <div className="mt-4 grid gap-2 md:grid-cols-[1fr_180px_180px]">
           <div className="relative">
             <MagnifyingGlass
               className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -535,7 +457,7 @@ export function HouseholdView({
               value={localSearch}
               onChange={(event) => setLocalSearch(event.target.value)}
               className="pl-9"
-              placeholder="Buscar item, marca, categoria ou loja"
+              placeholder="Buscar item ou categoria"
             />
           </div>
           <NativeSelect
@@ -572,25 +494,6 @@ export function HouseholdView({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <NativeSelect
-            value={timing}
-            onValueChange={(value) => setTiming(value ?? 'todos')}
-          >
-            <NativeSelectOption value="todos">
-              Qualquer período
-            </NativeSelectOption>
-            {[
-              'comprar agora',
-              'próximos meses',
-              'antes do casamento',
-              'comprar próximo ao casamento',
-              'depois do casamento',
-            ].map((item) => (
-              <NativeSelectOption key={item} value={item}>
-                {item}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
         </div>
         {items.length ? (
           <div className="mt-6 divide-y divide-border">
@@ -614,15 +517,15 @@ export function HouseholdView({
         ) : (
           <div className="mt-6 rounded-2xl border border-dashed p-10 text-center">
             <Package size={28} className="mx-auto text-muted-foreground" />
-            <p className="mt-3 font-medium">Nenhum item neste recorte</p>
+            <p className="mt-3 font-medium">{metrics.active.length ? 'Nenhum item encontrado' : 'Sua lista de enxoval está vazia'}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Ajuste os filtros ou adicione um item ao planejamento.
+              {metrics.active.length ? 'Tente outro nome ou ajuste os filtros.' : 'Clique em “Novo item” para começar sua lista.'}
             </p>
           </div>
         )}
       </section>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1.1fr_.9fr]">
+      <div className="mt-4">
         <section className="rounded-[28px] border border-border bg-card p-5 sm:p-7">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -675,164 +578,6 @@ export function HouseholdView({
             })}
           </div>
         </section>
-        <section className="rounded-[28px] border border-border bg-card p-5 sm:p-7">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold tracking-[-0.025em]">
-                Checklist da mudança
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Serviços e tarefas separados das compras.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setDialog('task')}
-            >
-              <Plus size={14} />
-              Tarefa
-            </Button>
-          </div>
-          <div className="mt-5 divide-y divide-border">
-            {data.household.checklist.map((task) => (
-              <div
-                key={task.id}
-                className="flex w-full items-start gap-3 py-3 first:pt-0"
-              >
-                <button
-                  type="button"
-                  aria-label={task.status === 'concluído' ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-                  onClick={() =>
-                    void run(
-                      'toggle_household_task',
-                      { id: task.id },
-                      'Checklist atualizado',
-                    )
-                  }
-                  className={`mt-0.5 grid size-5 place-items-center rounded-md border ${task.status === 'concluído' ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}
-                >
-                  {task.status === 'concluído' && (
-                    <Check size={13} weight="bold" />
-                  )}
-                </button>
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={`block text-sm font-medium ${task.status === 'concluído' ? 'text-muted-foreground line-through' : ''}`}
-                  >
-                    {task.title}
-                  </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    {task.responsible} ·{' '}
-                    {new Intl.DateTimeFormat('pt-BR').format(
-                      new Date(`${task.dueDate}T12:00:00Z`),
-                    )}
-                  </span>
-                </span>
-                {task.linkUrl && (
-                  <a
-                    href={task.linkUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Abrir link de ${task.title}`}
-                    title="Abrir link"
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-primary hover:bg-secondary"
-                  >
-                    <LinkSimple size={15} />
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <section className="rounded-[28px] border border-border bg-card p-5 sm:p-7">
-          <h2 className="text-lg font-semibold tracking-[-0.025em]">
-            Cronograma do enxoval
-          </h2>
-          <div className="mt-5 grid grid-cols-2 gap-x-5 gap-y-4">
-            {[
-              'comprar agora',
-              'próximos meses',
-              'comprar próximo ao casamento',
-              'depois do casamento',
-            ].map((period) => (
-              <div key={period} className="border-t border-border pt-3">
-                <p className="text-xs capitalize text-muted-foreground">
-                  {period}
-                </p>
-                <p className="mt-1 font-mono text-xl">
-                  {
-                    metrics.active.filter(
-                      (item) =>
-                        item.purchaseTiming === period &&
-                        item.acquiredQuantity < item.desiredQuantity,
-                    ).length
-                  }
-                </p>
-              </div>
-            ))}
-          </div>
-          <div className="mt-5 flex gap-3 rounded-2xl bg-secondary p-4">
-            <CalendarDots size={20} className="mt-0.5 shrink-0 text-primary" />
-            <p className="text-sm leading-5">
-              Eletrodomésticos e eletrônicos próximos da mudança preservam
-              melhor o período útil da garantia.
-            </p>
-          </div>
-        </section>
-        <section className="rounded-[28px] border border-border bg-card p-5 sm:p-7">
-          <h2 className="text-lg font-semibold tracking-[-0.025em]">
-            Compromissos futuros
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Parcelas do enxoval ficam separadas do casamento.
-          </p>
-          <div className="mt-5 divide-y divide-border">
-            {data.household.payments
-              .filter((payment) => payment.status !== 'pago')
-              .slice(0, 4)
-              .map((payment) => (
-                <div
-                  key={payment.id}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-0"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{payment.itemName}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Parcela {payment.installmentNumber} · {payment.dueDate}
-                    </p>
-                  </div>
-                  <p className="font-mono text-sm">
-                    {fullMoney(payment.amountCents)}
-                  </p>
-                </div>
-              ))}
-            {!data.household.payments.length && (
-              <div className="mt-5 flex gap-3 rounded-2xl border border-dashed p-4">
-                <CheckCircle size={20} className="text-primary" />
-                <p className="text-sm text-muted-foreground">
-                  Nenhuma parcela do enxoval registrada.
-                </p>
-              </div>
-            )}
-          </div>
-          {data.household.payments.some(
-            (payment) =>
-              payment.dueDate > data.wedding.weddingDate &&
-              payment.status !== 'pago',
-          ) && (
-            <div className="mt-4 flex gap-3 rounded-2xl bg-amber-100 p-4 text-amber-950">
-              <WarningCircle size={20} className="shrink-0" />
-              <p className="text-sm">
-                Há compras que continuarão comprometendo a renda depois do
-                casamento.
-              </p>
-            </div>
-          )}
-        </section>
       </div>
 
       {dialog !== null && (
@@ -867,8 +612,6 @@ function HouseholdItemRow({
 }) {
   const missing = Math.max(0, item.desiredQuantity - item.acquiredQuantity);
   const excess = Math.max(0, item.acquiredQuantity - item.desiredQuantity);
-  const priceAlert =
-    item.maxPriceCents > 0 && item.estimatedUnitCents > item.maxPriceCents;
   return (
     <article className="grid gap-4 py-5 first:pt-0 lg:grid-cols-[minmax(0,1.2fr)_120px_150px_auto] lg:items-center">
       <div className="flex min-w-0 gap-3">
@@ -888,8 +631,7 @@ function HouseholdItemRow({
             <Status value={item.status} />
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {categoryName(data, item)} · {item.responsible} ·{' '}
-            {item.purchaseTiming}
+            {categoryName(data, item)}
           </p>
           {!shopMode && item.notes && (
             <p className="mt-2 line-clamp-1 text-xs text-muted-foreground">
@@ -899,11 +641,6 @@ function HouseholdItemRow({
           {excess > 0 && (
             <p className="mt-2 text-xs font-medium text-amber-700">
               Receberam {excess} unidade(s) além do planejado.
-            </p>
-          )}
-          {priceAlert && (
-            <p className="mt-2 text-xs font-medium text-amber-700">
-              Estimativa acima do limite configurado.
             </p>
           )}
         </div>
@@ -916,12 +653,9 @@ function HouseholdItemRow({
         </p>
       </div>
       <div>
-        <p className="text-xs text-muted-foreground">Desejado / máximo</p>
+        <p className="text-xs text-muted-foreground">Preço desejado</p>
         <p className="mt-1 font-mono text-sm">
-          {money(item.estimatedUnitCents)}{' '}
-          <span className="text-muted-foreground">
-            / {money(item.maxPriceCents)}
-          </span>
+          {money(item.estimatedUnitCents)}
         </p>
       </div>
       <div className="flex flex-wrap gap-2 lg:justify-end">
@@ -988,16 +722,7 @@ function HouseholdDialogs({
           priority: form.get('priority'),
           status: form.get('status'),
           estimatedUnitCents: cents(form.get('estimated')),
-          minPriceCents: cents(form.get('minPrice')),
-          maxPriceCents: cents(form.get('maxPrice')),
-          brand: form.get('brand'),
-          model: form.get('model'),
-          store: form.get('store'),
           productUrl: form.get('productUrl'),
-          responsible: form.get('responsible'),
-          giftIntent: form.get('giftIntent'),
-          purchaseTiming: form.get('purchaseTiming'),
-          desiredDate: form.get('desiredDate') || null,
           notes: form.get('notes'),
         },
         'Item adicionado',
@@ -1040,17 +765,6 @@ function HouseholdDialogs({
         },
         'Planejamento atualizado',
       );
-    if (dialog === 'task')
-      void onRun(
-        'add_household_task',
-        {
-          title: form.get('title'),
-          responsible: form.get('responsible'),
-          dueDate: form.get('dueDate'),
-          linkUrl: form.get('linkUrl'),
-        },
-        'Tarefa adicionada',
-      );
     if (dialog === 'category')
       void onRun(
         'add_household_category',
@@ -1067,9 +781,7 @@ function HouseholdDialogs({
           ? `Presente recebido · ${selected?.name ?? ''}`
           : dialog === 'plan'
             ? 'Planejamento da casa'
-            : dialog === 'task'
-              ? 'Nova tarefa da mudança'
-              : 'Nova categoria';
+            : 'Nova categoria';
   return (
     <Dialog
       open={dialog !== null}
@@ -1081,8 +793,7 @@ function HouseholdDialogs({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            Valores do enxoval permanecem identificados e separados do
-            casamento.
+            {dialog === 'item' ? 'Adicione o que vocês precisam para a casa.' : 'Valores do enxoval permanecem identificados e separados do casamento.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
@@ -1153,107 +864,18 @@ function HouseholdDialogs({
                   </NativeSelect>
                 </label>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <label className={label}>
-                  Preço desejado
-                  <Input
-                    name="estimated"
-                    inputMode="decimal"
-                    placeholder="500,00"
-                  />
-                </label>
-                <label className={label}>
-                  Mínimo
-                  <Input
-                    name="minPrice"
-                    inputMode="decimal"
-                    placeholder="450,00"
-                  />
-                </label>
-                <label className={label}>
-                  Máximo
-                  <Input
-                    name="maxPrice"
-                    inputMode="decimal"
-                    placeholder="600,00"
-                  />
-                </label>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <label className={label}>
-                  Marca
-                  <Input name="brand" />
-                </label>
-                <label className={label}>
-                  Modelo
-                  <Input name="model" />
-                </label>
-                <label className={label}>
-                  Loja
-                  <Input name="store" />
-                </label>
-              </div>
+              <label className={label}>
+                Preço desejado
+                <Input
+                  name="estimated"
+                  inputMode="decimal"
+                  placeholder="500,00"
+                />
+              </label>
               <label className={label}>
                 Link do produto
                 <Input name="productUrl" type="url" placeholder="https://" />
               </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className={label}>
-                  Responsável
-                  <NativeSelect name="responsible">
-                    <NativeSelectOption>Casal</NativeSelectOption>
-                    <NativeSelectOption>
-                      {data.wedding.personOne}
-                    </NativeSelectOption>
-                    <NativeSelectOption>
-                      {data.wedding.personTwo}
-                    </NativeSelectOption>
-                    <NativeSelectOption>Família</NativeSelectOption>
-                    <NativeSelectOption>Presente</NativeSelectOption>
-                  </NativeSelect>
-                </label>
-                <label className={label}>
-                  Destino
-                  <NativeSelect name="giftIntent">
-                    <NativeSelectOption value="comprar">
-                      Comprar
-                    </NativeSelectOption>
-                    <NativeSelectOption value="lista de presentes">
-                      Lista de presentes
-                    </NativeSelectOption>
-                    <NativeSelectOption value="ambos">Ambos</NativeSelectOption>
-                    <NativeSelectOption value="a decidir">
-                      A decidir
-                    </NativeSelectOption>
-                  </NativeSelect>
-                </label>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className={label}>
-                  Quando comprar
-                  <NativeSelect name="purchaseTiming">
-                    <NativeSelectOption value="comprar agora">
-                      Comprar agora
-                    </NativeSelectOption>
-                    <NativeSelectOption value="próximos meses">
-                      Próximos meses
-                    </NativeSelectOption>
-                    <NativeSelectOption value="antes do casamento">
-                      Antes do casamento
-                    </NativeSelectOption>
-                    <NativeSelectOption value="comprar próximo ao casamento">
-                      Próximo ao casamento
-                    </NativeSelectOption>
-                    <NativeSelectOption value="depois do casamento">
-                      Depois do casamento
-                    </NativeSelectOption>
-                  </NativeSelect>
-                </label>
-                <label className={label}>
-                  Data desejada
-                  <Input name="desiredDate" type="date" />
-                </label>
-              </div>
               <label className={label}>
                 Observações
                 <Textarea
@@ -1271,8 +893,7 @@ function HouseholdDialogs({
                   0,
                   selected.desiredQuantity - selected.acquiredQuantity,
                 )}{' '}
-                unidade(s). Limite por unidade:{' '}
-                {fullMoney(selected.maxPriceCents)}.
+                unidade(s) para completar este item.
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className={label}>
@@ -1451,32 +1072,6 @@ function HouseholdDialogs({
                   name="includeInGeneral"
                   defaultChecked={data.household.plan.includeInGeneral}
                 />
-              </label>
-            </>
-          )}
-          {dialog === 'task' && (
-            <>
-              <label className={label}>
-                Tarefa
-                <Input
-                  name="title"
-                  required
-                  placeholder="Ex.: Contratar internet"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className={label}>
-                  Responsável
-                  <Input name="responsible" defaultValue="Casal" required />
-                </label>
-                <label className={label}>
-                  Prazo
-                  <Input name="dueDate" type="date" required />
-                </label>
-              </div>
-              <label className={label}>
-                Link de referência
-                <Input name="linkUrl" type="url" placeholder="https://" />
               </label>
             </>
           )}
