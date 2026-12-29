@@ -82,7 +82,7 @@ function invitationAliases(invitation: Row, guestNames: string[]) {
 
 async function weddingBySlug(slug: string) {
   return getDb().prepare(`SELECT id, public_slug, person_one, person_two, wedding_date,
-      rsvp_deadline, show_venue_after_rsvp, venue_name, venue_address, venue_maps_url
+      rsvp_deadline, rsvp_require_phone, show_venue_after_rsvp, venue_name, venue_address, venue_maps_url
     FROM weddings WHERE public_slug = ? LIMIT 1`).bind(slug).first<Row>();
 }
 
@@ -97,13 +97,14 @@ export async function getPublicRsvpContext(slug: string) {
   };
 }
 
-export async function createLookupChallenge(slug: string, name: string) {
+export async function createLookupChallenge(slug: string, name: string, invitationToken?: string) {
   const normalized = normalizeRsvpName(name);
   if (!normalized) return null;
   const wedding = await weddingBySlug(slug);
   if (!wedding || !wedding.rsvp_deadline) return null;
   const invitations = await getDb().prepare(`SELECT id, name, responsible_name, family_name, custom_salutation
-    FROM guest_invitation_groups WHERE wedding_id = ?`).bind(wedding.id).all<Row>();
+    FROM guest_invitation_groups WHERE wedding_id = ? AND (?::text IS NULL OR public_token = ?)`)
+    .bind(wedding.id, invitationToken ?? null, invitationToken ?? null).all<Row>();
   const guests = await getDb().prepare(`SELECT invitation_group_id, full_name FROM guests
     WHERE wedding_id = ? AND invitation_group_id IS NOT NULL`).bind(wedding.id).all<Row>();
   const candidates = invitations.results.filter((invitation) => {
@@ -150,64 +151,56 @@ async function challengeInvitationIds(slug: string, challenge: string) {
   return { weddingId: string(row.wedding_id), ids: row.invitation_ids.map(string) };
 }
 
-async function tokenInvitationId(slug: string, token: string) {
-  const row = await getDb().prepare(`SELECT i.id, i.wedding_id FROM guest_invitation_groups i
-    JOIN weddings w ON w.id = i.wedding_id WHERE w.public_slug = ? AND i.public_token = ? LIMIT 1`)
-    .bind(slug, token).first<Row>();
-  return row ? { weddingId: string(row.wedding_id), ids: [string(row.id)] } : null;
-}
-
 export type ValidateInvitationResult =
   | { ok: true; sessionToken: string; data: PublicRsvpInvitation }
-  | { ok: false; reason: 'invalid' | 'no-phone' | 'unavailable' | 'limited' };
+  | { ok: false; reason: 'invalid' | 'no-phone' | 'unavailable' | 'limited' | 'phone-required' | 'ambiguous' };
 
 export async function validateInvitation(input: {
   slug: string;
-  lastFour: string;
-  challenge?: string;
-  invitationToken?: string;
+  lastFour?: string;
+  challenge: string;
   clientId: string;
 }): Promise<ValidateInvitationResult> {
   const wedding = await weddingBySlug(input.slug);
   if (!wedding?.rsvp_deadline) return { ok: false, reason: 'unavailable' };
+  const requirePhone = wedding.rsvp_require_phone === true;
+  if (requirePhone && !input.lastFour) return { ok: false, reason: 'phone-required' };
   if (!(await consumeRateLimit('rsvp:validate:ip', input.clientId, 20, 15 * 60_000))) {
     await logSecurityEvent(string(wedding.id), null, input.clientId, 'validation_rate_limited_ip');
     return { ok: false, reason: 'limited' };
   }
-  const scope = input.invitationToken
-    ? await tokenInvitationId(input.slug, input.invitationToken)
-    : input.challenge
-      ? await challengeInvitationIds(input.slug, input.challenge)
-      : null;
+  const scope = await challengeInvitationIds(input.slug, input.challenge);
   if (!scope || scope.weddingId !== string(wedding.id)) return { ok: false, reason: 'invalid' };
+  if (!requirePhone && scope.ids.length !== 1) return { ok: false, reason: 'ambiguous' };
   for (const invitationId of scope.ids) {
     if (!(await consumeRateLimit('rsvp:validate:invite', `${input.clientId}:${invitationId}`, 5, 15 * 60_000))) {
       await logSecurityEvent(scope.weddingId, invitationId, input.clientId, 'validation_rate_limited_invitation');
       return { ok: false, reason: 'limited' };
     }
   }
-  const rows = await getDb().prepare(`SELECT id, responsible_phone FROM guest_invitation_groups
-    WHERE wedding_id = ? AND id = ANY(?::uuid[])`).bind(scope.weddingId, scope.ids).all<Row>();
-  if (rows.results.length === 1 && !string(rows.results[0].responsible_phone).replace(/\D/g, '')) {
-    return { ok: false, reason: 'no-phone' };
+  let invitationId = scope.ids[0];
+  if (requirePhone) {
+    const rows = await getDb().prepare(`SELECT id, responsible_phone FROM guest_invitation_groups
+      WHERE wedding_id = ? AND id = ANY(?::uuid[])`).bind(scope.weddingId, scope.ids).all<Row>();
+    if (rows.results.length === 1 && !string(rows.results[0].responsible_phone).replace(/\D/g, '')) {
+      return { ok: false, reason: 'no-phone' };
+    }
+    const matches = rows.results.filter((row) => string(row.responsible_phone).replace(/\D/g, '').slice(-4) === input.lastFour);
+    if (matches.length !== 1) {
+      await Promise.all(scope.ids.map((id) => logSecurityEvent(scope.weddingId, id, input.clientId, 'validation_failed')));
+      return { ok: false, reason: 'invalid' };
+    }
+    invitationId = string(matches[0].id);
   }
-  const matches = rows.results.filter((row) => string(row.responsible_phone).replace(/\D/g, '').slice(-4) === input.lastFour);
-  if (matches.length !== 1) {
-    await Promise.all(scope.ids.map((id) => logSecurityEvent(scope.weddingId, id, input.clientId, 'validation_failed')));
-    return { ok: false, reason: 'invalid' };
-  }
-  const invitationId = string(matches[0].id);
   const token = opaqueToken();
   const createdAt = new Date();
   await getDb().batch([
     getDb().prepare(`INSERT INTO rsvp_access_sessions
-      (token_hash, wedding_id, invitation_group_id, expires_at, created_at)
-      VALUES (?, ?, ?, ?, ?)`)
-      .bind(await digest(token), scope.weddingId, invitationId,
+      (token_hash, wedding_id, invitation_group_id, phone_verified, expires_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(await digest(token), scope.weddingId, invitationId, requirePhone,
         new Date(createdAt.getTime() + 30 * 60_000).toISOString(), createdAt.toISOString()),
-    ...(input.challenge
-      ? [getDb().prepare('DELETE FROM rsvp_lookup_challenges WHERE token_hash = ?').bind(await digest(input.challenge))]
-      : []),
+    getDb().prepare('DELETE FROM rsvp_lookup_challenges WHERE token_hash = ?').bind(await digest(input.challenge)),
   ]);
   const data = await getInvitationForSession(token, input.slug);
   if (!data) return { ok: false, reason: 'invalid' };
@@ -220,6 +213,7 @@ export async function getInvitationForSession(sessionToken: string, slug: string
     FROM rsvp_access_sessions s JOIN weddings w ON w.id = s.wedding_id
     JOIN guest_invitation_groups i ON i.id = s.invitation_group_id
     WHERE s.token_hash = ? AND s.expires_at > NOW() AND w.public_slug = ?
+      AND (NOT w.rsvp_require_phone OR s.phone_verified)
       AND (?::text IS NULL OR i.public_token = ?)`)
     .bind(await digest(sessionToken), slug, invitationToken ?? null, invitationToken ?? null).first<Row>();
   if (!session) return null;
@@ -271,7 +265,8 @@ export async function savePublicResponses(sessionToken: string, slug: string, in
 }) {
   const session = await getDb().prepare(`SELECT s.wedding_id, s.invitation_group_id
     FROM rsvp_access_sessions s JOIN weddings w ON w.id = s.wedding_id
-    WHERE s.token_hash = ? AND s.expires_at > NOW() AND w.public_slug = ?`)
+    WHERE s.token_hash = ? AND s.expires_at > NOW() AND w.public_slug = ?
+      AND (NOT w.rsvp_require_phone OR s.phone_verified)`)
     .bind(await digest(sessionToken), slug).first<Row>();
   if (!session) throw new Error('SESSION_INVALID');
   const weddingId = string(session.wedding_id);

@@ -90,6 +90,7 @@ export const weddings = pgTable(
     publicSlug: text('public_slug'),
     whatsappMessageTemplate: text('whatsapp_message_template'),
     rsvpDeadline: date('rsvp_deadline'),
+    rsvpRequirePhone: boolean('rsvp_require_phone').notNull().default(false),
     showVenueAfterRsvp: boolean('show_venue_after_rsvp').notNull().default(false),
     venueName: text('venue_name').notNull().default(''),
     venueAddress: text('venue_address').notNull().default(''),
@@ -349,6 +350,7 @@ export const rsvpAccessSessions = pgTable(
   'rsvp_access_sessions',
   {
     tokenHash: text('token_hash').primaryKey(),
+    phoneVerified: boolean('phone_verified').notNull().default(false),
     weddingId: uuid('wedding_id').notNull().references(() => weddings.id, { onDelete: 'cascade' }),
     invitationGroupId: uuid('invitation_group_id').notNull().references(() => guestInvitationGroups.id, { onDelete: 'cascade' }),
     expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }).notNull(),

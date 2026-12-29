@@ -1600,6 +1600,7 @@ function Settings({ data, saving, onShare, onSave }: {
     const form = new FormData(event.currentTarget);
     onSave({
       rsvpDeadline: form.get('rsvpDeadline') || null,
+      rsvpRequirePhone: form.has('rsvpRequirePhone'),
       showVenueAfterRsvp: showVenue,
       venueName: form.get('venueName'),
       venueAddress: form.get('venueAddress'),
@@ -1641,6 +1642,7 @@ function Settings({ data, saving, onShare, onSave }: {
         </div>
         <div className="mt-6 grid gap-5">
           <label className="grid gap-2 text-sm font-medium">Data-limite<Input className="h-11" name="rsvpDeadline" type="date" defaultValue={data.wedding.rsvpDeadline ?? ''} /><span className="font-normal leading-5 text-muted-foreground">Sem uma data, o fluxo público permanece bloqueado.</span></label>
+          <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-border px-4 py-3 text-sm font-medium"><span><span className="block">Exigir validação pelo telefone</span><span className="mt-1 block font-normal text-muted-foreground">Pede os últimos 4 dígitos do telefone cadastrado no convite.</span></span><Switch key={String(data.wedding.rsvpRequirePhone)} name="rsvpRequirePhone" defaultChecked={data.wedding.rsvpRequirePhone} /></label>
           <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-border px-4 py-3 text-sm font-medium"><span><span className="block">Exibir local após a confirmação</span><span className="mt-1 block font-normal text-muted-foreground">O local não aparece durante a identificação.</span></span><Switch checked={showVenue} onCheckedChange={setShowVenue} /></label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm font-medium">Nome do local<Input className="h-11" name="venueName" defaultValue={data.wedding.venueName} placeholder="Ex.: Casa do Bosque" /></label>

@@ -22,7 +22,7 @@ export default async function ConfirmationPage({ params }: { params: Promise<{ s
             </div>
           </header>
           <RsvpFlow slug={slug} invitationToken={token} deadline={wedding.deadline} />
-          <p className="mt-8 text-xs leading-5 text-muted-foreground">Este link localiza somente um convite. Os nomes aparecem apenas depois da validação do telefone.</p>
+          <p className="mt-8 text-xs leading-5 text-muted-foreground">Este link dá acesso à confirmação de presença deste convite.</p>
         </div>
       </main>
     );

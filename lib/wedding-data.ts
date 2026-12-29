@@ -158,6 +158,7 @@ export async function getSnapshot(identity: WorkspaceIdentity): Promise<WeddingS
       publicSlug,
       whatsappMessageTemplate: text(weddingRow, 'whatsapp_message_template') || null,
       rsvpDeadline: text(weddingRow, 'rsvp_deadline') || null,
+      rsvpRequirePhone: bool(weddingRow, 'rsvp_require_phone'),
       showVenueAfterRsvp: bool(weddingRow, 'show_venue_after_rsvp'),
       venueName: text(weddingRow, 'venue_name'), venueAddress: text(weddingRow, 'venue_address'),
       venueMapsUrl: text(weddingRow, 'venue_maps_url'),

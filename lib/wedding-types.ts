@@ -163,6 +163,7 @@ export type WeddingSnapshot = {
     publicSlug: string;
     whatsappMessageTemplate: string | null;
     rsvpDeadline: string | null;
+    rsvpRequirePhone: boolean;
     showVenueAfterRsvp: boolean;
     venueName: string;
     venueAddress: string;

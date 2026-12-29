@@ -58,7 +58,7 @@ export function RsvpFlow({
   deadline: string | null;
 }) {
   const [step, setStep] = useState<Step>('identify');
-  const [identification, setIdentification] = useState<'name' | 'phone'>(invitationToken ? 'phone' : 'name');
+  const [identification, setIdentification] = useState<'name' | 'phone'>('name');
   const [name, setName] = useState('');
   const [lastFour, setLastFour] = useState('');
   const [challenge, setChallenge] = useState('');
@@ -77,6 +77,20 @@ export function RsvpFlow({
     setCompanions(value.companions.map((item) => ({ name: item.name, ageGroup: item.ageGroup === 'criança' ? 'criança' : 'adulto' })));
     setNote(value.invitation.note);
     setStep(value.canEdit ? 'people' : 'complete');
+  }
+
+  async function openInvitation(challenge: string, lastFour?: string) {
+    const response = await fetch('/api/rsvp/validate', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slug, challenge, lastFour }),
+    });
+    const body = await response.json() as { invitation?: PublicRsvpInvitation; phoneRequired?: boolean; error?: string };
+    if (response.ok && body.phoneRequired) {
+      setIdentification('phone');
+      return;
+    }
+    if (!response.ok || !body.invitation) throw new Error(body.error ?? 'Não foi possível abrir o convite.');
+    loadInvitation(body.invitation);
   }
 
   useEffect(() => {
@@ -103,12 +117,12 @@ export function RsvpFlow({
     setError('');
     try {
       const response = await fetch('/api/rsvp/lookup', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug, name }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug, name, invitationToken }),
       });
       const body = await response.json() as { challenge?: string; error?: string };
       if (!response.ok || !body.challenge) throw new Error(body.error ?? 'Não foi possível localizar o convite.');
       setChallenge(body.challenge);
-      setIdentification('phone');
+      await openInvitation(body.challenge);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Não foi possível localizar o convite.');
     } finally { setPending(false); }
@@ -120,13 +134,7 @@ export function RsvpFlow({
     setPending(true);
     setError('');
     try {
-      const response = await fetch('/api/rsvp/validate', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ slug, lastFour, ...(invitationToken ? { invitationToken } : { challenge }) }),
-      });
-      const body = await response.json() as { invitation?: PublicRsvpInvitation; error?: string };
-      if (!response.ok || !body.invitation) throw new Error(body.error ?? 'Não foi possível validar o convite.');
-      loadInvitation(body.invitation);
+      await openInvitation(challenge, lastFour);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Não foi possível validar o convite.');
     } finally { setPending(false); }
@@ -191,15 +199,15 @@ export function RsvpFlow({
       <ProgressSteps step={step} />
       {step === 'identify' && identification === 'name' && (
         <form onSubmit={lookup} className="space-y-6 py-7">
-          <div><h1 className="text-2xl font-semibold tracking-[-0.03em]">Confirme sua presença</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Digite o nome que aparece no seu convite.</p></div>
-          <label className="grid gap-2 text-sm font-medium">Nome do convite<Input className="h-12 text-base" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required /></label>
+          <div><h1 className="text-2xl font-semibold tracking-[-0.03em]">Confirme sua presença</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Digite seu nome como aparece no convite.</p></div>
+          <label className="grid gap-2 text-sm font-medium">Seu nome<Input className="h-12 text-base" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required /></label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" className="h-12 w-full" disabled={pending}>{pending ? 'Procurando…' : 'Continuar'}</Button>
         </form>
       )}
       {step === 'identify' && identification === 'phone' && (
         <form onSubmit={validate} className="space-y-6 py-7">
-          {!invitationToken && <Button type="button" variant="ghost" className="h-11 px-0" onClick={() => { setIdentification('name'); setError(''); }}><ArrowLeft />Voltar</Button>}
+          <Button type="button" variant="ghost" className="h-11 px-0" onClick={() => { setIdentification('name'); setLastFour(''); setError(''); }}><ArrowLeft />Voltar</Button>
           <div><h1 className="text-2xl font-semibold tracking-[-0.03em]">Confirme que este convite é seu</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Informe os 4 últimos números do telefone cadastrado neste convite.</p></div>
           <label className="grid gap-2 text-sm font-medium">Últimos 4 números<Input className="h-14 text-center font-mono text-xl tracking-[0.35em]" value={lastFour} onChange={(event) => setLastFour(event.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="one-time-code" maxLength={4} required /></label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -209,6 +217,14 @@ export function RsvpFlow({
       {step === 'people' && invitation && (
         <form onSubmit={review} className="space-y-7 py-7">
           <div><p className="text-sm font-medium text-primary">{invitation.invitation.name}</p><h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">Responda por cada pessoa</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Você poderá revisar todas as respostas antes de salvar.</p></div>
+          {invitation.guests.length > 1 && (
+            <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => {
+              setResponses(Object.fromEntries(invitation.guests.map((guest) => [guest.id, 'confirmado'])));
+              setError('');
+            }}>
+              Confirmar presença de todos
+            </Button>
+          )}
           <div className="divide-y divide-border rounded-2xl border border-border bg-card">
             {invitation.guests.map((guest) => (
               <fieldset key={guest.id} className="p-4 sm:p-5">

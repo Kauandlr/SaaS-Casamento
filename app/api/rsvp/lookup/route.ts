@@ -8,6 +8,7 @@ import { createLookupChallenge, logLookupRateLimit, RSVP_GENERIC_LOOKUP_ERROR } 
 const schema = z.object({
   slug: z.string().regex(/^[a-z0-9-]{3,80}$/),
   name: z.string().trim().min(2).max(160),
+  invitationToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
 });
 
 export async function POST(request: Request) {
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
         await logLookupRateLimit(payload.slug, clientAddress(request));
         return NextResponse.json({ error: RSVP_GENERIC_LOOKUP_ERROR }, { status: 429 });
       }
-      const challenge = await createLookupChallenge(payload.slug, payload.name);
+      const challenge = await createLookupChallenge(payload.slug, payload.name, payload.invitationToken);
       if (!challenge) return NextResponse.json({ error: RSVP_GENERIC_LOOKUP_ERROR }, { status: 404 });
       return NextResponse.json({ challenge });
     } catch (error) {

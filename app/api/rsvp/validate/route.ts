@@ -13,10 +13,9 @@ import {
 
 const schema = z.object({
   slug: z.string().regex(/^[a-z0-9-]{3,80}$/),
-  lastFour: z.string().regex(/^\d{4}$/),
-  challenge: z.string().min(20).max(200).optional(),
-  invitationToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
-}).refine((value) => Boolean(value.challenge) !== Boolean(value.invitationToken));
+  lastFour: z.string().regex(/^\d{4}$/).optional(),
+  challenge: z.string().min(20).max(200),
+});
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: 'Origem inválida.' }, { status: 403 });
@@ -25,9 +24,13 @@ export async function POST(request: Request) {
       const payload = schema.parse(await request.json());
       const result = await validateInvitation({ ...payload, clientId: clientAddress(request) });
       if (!result.ok) {
+        if (result.reason === 'phone-required') return NextResponse.json({ phoneRequired: true });
+        if (result.reason === 'ambiguous') {
+          return NextResponse.json({ error: 'Encontramos mais de um convite com esse nome. Tente o nome completo ou use o link do seu convite.' }, { status: 422 });
+        }
         const error = result.reason === 'no-phone' ? RSVP_NO_PHONE_ERROR
           : result.reason === 'unavailable' ? RSVP_UNAVAILABLE_ERROR
-            : RSVP_GENERIC_PHONE_ERROR;
+            : payload.lastFour ? RSVP_GENERIC_PHONE_ERROR : 'Não foi possível abrir o convite. Confira o nome informado ou o link recebido.';
         return NextResponse.json({ error }, { status: result.reason === 'limited' ? 429 : 422 });
       }
       (await cookies()).set(RSVP_SESSION_COOKIE, result.sessionToken, {

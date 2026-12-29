@@ -67,6 +67,7 @@ export const rsvpSchema = idSchema.extend({
 
 export const rsvpSettingsSchema = z.object({
   rsvpDeadline: z.iso.date().nullable(),
+  rsvpRequirePhone: z.boolean().optional(),
   showVenueAfterRsvp: z.boolean(),
   venueName: z.string().trim().max(160),
   venueAddress: z.string().trim().max(300),

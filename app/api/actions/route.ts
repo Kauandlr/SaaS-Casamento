@@ -60,9 +60,10 @@ export async function executeWeddingAction(
       }
       case 'save_rsvp_settings': {
         const payload = rsvpSettingsSchema.parse(body.payload);
-        await db().prepare(`UPDATE weddings SET rsvp_deadline = ?, show_venue_after_rsvp = ?,
+        await db().prepare(`UPDATE weddings SET rsvp_deadline = ?,
+          rsvp_require_phone = COALESCE(?, rsvp_require_phone), show_venue_after_rsvp = ?,
           venue_name = ?, venue_address = ?, venue_maps_url = ?, updated_at = ? WHERE id = ?`)
-          .bind(payload.rsvpDeadline, payload.showVenueAfterRsvp, payload.venueName,
+          .bind(payload.rsvpDeadline, payload.rsvpRequirePhone ?? null, payload.showVenueAfterRsvp, payload.venueName,
             payload.venueAddress, payload.venueMapsUrl, createdAt, weddingId).run();
         break;
       }
